@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1E293B">
+<title>Handyman Quote Generator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+  /* App UI (plain CSS so fields stay usable even if Tailwind is slow to load) */
+  .card{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px}
+  .card h2{font-weight:800;color:#1E293B;font-size:1.05rem;margin-bottom:12px}
+  .lbl{display:block;font-size:.75rem;font-weight:600;color:#475569;margin-bottom:10px}
+  .inp{display:block;width:100%;margin-top:4px;border:1px solid #cbd5e1;border-radius:8px;padding:10px;font-size:16px;font-weight:400;color:#0f172a;background:#fff}
+  .inp:focus{outline:2px solid #F59E0B;border-color:transparent}
+  .hidden{display:none}
+
+  /* Quote paper: self-contained styles so screen preview and PDF match */
+  .paper{width:739px;background:#fff;color:#0f172a;font:13px/1.45 Arial,Helvetica,sans-serif;padding:28px;box-sizing:border-box}
+  .paper *{box-sizing:border-box;overflow-wrap:anywhere}
+  .paper img{display:inline-block}
+  .paper .row{display:flex;justify-content:space-between;gap:20px}
+  .paper .head{border-bottom:4px solid #F59E0B;padding-bottom:14px}
+  .paper .logo{max-width:150px;max-height:80px;margin-bottom:8px}
+  .paper .biz{font-size:21px;font-weight:bold;color:#1E293B}
+  .paper .title{font-size:28px;font-weight:bold;color:#1E293B;letter-spacing:2px}
+  .paper .muted{color:#64748b}
+  .paper .cap{font-size:10px;font-weight:bold;text-transform:uppercase;letter-spacing:1px;color:#b45309;margin-bottom:3px}
+  .paper table{width:100%;border-collapse:collapse;margin-top:18px}
+  .paper th{background:#1E293B;color:#fff;text-align:left;padding:8px;font-size:11px;text-transform:uppercase}
+  .paper td{padding:8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+  .paper .num{text-align:right;white-space:nowrap;overflow-wrap:normal}
+  .paper .totals{width:290px;margin:14px 0 0 auto}
+  .paper .totals .row{padding:3px 8px}
+  .paper .grand{background:#1E293B;color:#fff;font-size:17px;font-weight:bold;margin-top:5px;padding:8px!important}
+  .paper .deposit{background:#fef3c7;border:1px solid #F59E0B;font-weight:bold;margin-top:5px;padding:7px 8px!important}
+  .paper .terms{margin-top:22px;font-size:11px;color:#475569}
+  .paper .terms p{margin:0 0 4px;white-space:pre-wrap}
+  .paper .sign{margin-top:42px;display:flex;gap:24px}
+  .paper .sign div{border-top:1px solid #0f172a;padding-top:4px;font-size:11px;flex:2}
+  .paper .sign div.date{flex:1}
+  .avoid-break{break-inside:avoid;page-break-inside:avoid}
+
+  @media (max-width:1023px){
+    body[data-tab="edit"] #previewPane{display:none}
+    body[data-tab="preview"] #editPane{display:none}
+  }
+</style>
+</head>
+<body data-tab="edit" class="bg-slate-100 text-slate-800 pb-28">
+
+<header class="bg-[#1E293B] text-white sticky top-0 z-30" style="background:#1E293B">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
+    <h1 class="font-extrabold text-lg leading-tight">🔧 Quote<span class="text-amber-500">Pro</span> <span id="proBadge" class="hidden ml-1 text-xs bg-amber-500 text-slate-900 rounded px-2 py-0.5">PRO</span></h1>
+    <button id="upgradeBtn" class="text-xs font-bold bg-amber-500 text-slate-900 rounded-full px-3 py-2">Upgrade to Pro - $39 Lifetime</button>
+  </div>
+  <nav class="lg:hidden grid grid-cols-2 text-sm font-bold">
+    <button data-tab-btn="edit" class="py-3 border-b-4">Edit Quote</button>
+    <button data-tab-btn="preview" class="py-3 border-b-4">Preview</button>
+  </nav>
+</header>
+
+<main class="max-w-7xl mx-auto p-3 lg:grid lg:grid-cols-2 lg:gap-4">
+  <div id="editPane" class="space-y-3">
+
+    <details id="profileBox" class="card" open>
+      <summary class="font-extrabold cursor-pointer">1. Business Profile <span class="text-xs font-normal text-slate-500">(saved automatically)</span></summary>
+      <div class="mt-3">
+        <label class="lbl">Business Name<input class="inp" data-profile="name" autocomplete="organization" placeholder="Mike's Home Repair"></label>
+        <label class="lbl">Phone<input class="inp" data-profile="phone" type="tel" autocomplete="tel"></label>
+        <label class="lbl">Email<input class="inp" data-profile="email" type="email" autocomplete="email"></label>
+        <label class="lbl">License / Insurance # (optional)<input class="inp" data-profile="license"></label>
+        <label class="lbl">Logo<input class="inp" id="logoInput" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        <div id="logoRow" class="hidden"><img id="logoThumb" alt="Your logo" class="max-h-16 mb-1"><button id="removeLogo" class="text-xs text-red-600 underline">Remove logo</button></div>
+      </div>
+    </details>
+
+    <section class="card">
+      <h2>2. Client &amp; Job Details</h2>
+      <label class="lbl">Client Name<input class="inp" data-quote="client"></label>
+      <label class="lbl">Client Address / Phone<textarea class="inp" data-quote="contact" rows="2"></textarea></label>
+      <label class="lbl">Quote Number<input class="inp" data-quote="number"></label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="lbl">Quote Date<input class="inp" data-quote="date" type="date"></label>
+        <label class="lbl">Valid Until<input class="inp" data-quote="validUntil" type="date"></label>
+      </div>
+      <button id="newQuote" class="w-full border-2 border-slate-300 rounded-lg py-2 text-sm font-bold">Start New Quote</button>
+    </section>
+
+    <section class="card">
+      <h2>3. Services</h2>
+      <div id="quickAdd" class="grid grid-cols-2 gap-2 mb-3"></div>
+      <div id="items" class="space-y-2"></div>
+    </section>
+
+    <section class="card">
+      <h2>4. Financials &amp; Notes</h2>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="lbl">Materials Cost ($)<input class="inp" data-quote="materials" type="number" min="0" step="0.01" inputmode="decimal"></label>
+        <label class="lbl">Discount ($)<input class="inp" data-quote="discount" type="number" min="0" step="0.01" inputmode="decimal"></label>
+      </div>
+      <label class="flex items-center gap-2 text-sm font-semibold mb-2"><input type="checkbox" data-quote="taxOn" class="w-5 h-5"> Charge sales tax</label>
+      <div id="taxFields" class="grid grid-cols-2 gap-2">
+        <label class="lbl">Tax Rate (%)<input class="inp" data-quote="taxRate" type="number" min="0" max="100" step="0.001" inputmode="decimal"></label>
+        <label class="lbl">Apply tax to<select class="inp" data-quote="taxScope"><option value="all">Everything</option><option value="materials">Materials only</option></select></label>
+      </div>
+      <label class="lbl">Deposit Required (%)<input class="inp" data-quote="deposit" type="number" min="0" max="100" inputmode="decimal"></label>
+      <p id="depositHint" class="text-sm font-bold text-amber-700 mb-3"></p>
+      <label class="lbl">Terms &amp; Warranty<textarea class="inp" data-quote="terms" rows="8"></textarea></label>
+    </section>
+  </div>
+
+  <div id="previewPane">
+    <div class="lg:sticky lg:top-20">
+      <div id="paperWrap" class="overflow-hidden shadow-xl bg-white rounded"><div id="paper" class="paper" style="transform-origin:top left"></div></div>
+    </div>
+  </div>
+</main>
+
+<footer class="max-w-7xl mx-auto px-4 py-4 text-center text-xs text-slate-500">
+  Disclaimer: QuotePro provides estimate templates for convenience only and does not constitute legal or tax advice. Users are responsible for complying with local and state regulations.
+</footer>
+
+<div class="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-300 p-3" style="padding-bottom:max(12px,env(safe-area-inset-bottom))">
+  <div class="max-w-7xl mx-auto flex items-center justify-between gap-3">
+    <div><div class="text-xs text-slate-500">Total</div><div id="barTotal" class="text-xl font-extrabold">$0.00</div><div id="freeLeft" class="text-xs text-slate-500"></div></div>
+    <button id="downloadBtn" class="bg-amber-500 text-slate-900 font-extrabold rounded-xl px-5 py-3 disabled:opacity-60">Download PDF Quote</button>
+  </div>
+</div>
+
+<div id="toast" role="status" class="hidden fixed top-28 inset-x-4 z-50 mx-auto max-w-sm bg-slate-900 text-white text-sm text-center rounded-lg p-3 shadow-lg"></div>
+
+<div id="modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4" style="background:rgba(15,23,42,.75)">
+  <div role="dialog" aria-modal="true" aria-labelledby="modalTitle" class="bg-white rounded-2xl w-full max-w-sm p-5 max-h-full overflow-y-auto">
+    <div class="flex justify-between items-start gap-2">
+      <h2 id="modalTitle" class="text-xl font-extrabold">Go Pro for life</h2>
+      <button id="closeModal" class="text-2xl leading-none px-2" aria-label="Close">×</button>
+    </div>
+    <p id="modalText" class="text-sm text-slate-600 my-2"></p>
+    <div class="text-4xl font-extrabold my-3">$39 <span class="text-sm font-semibold text-slate-500">one time, no subscription</span></div>
+    <ul class="text-sm space-y-1 mb-4"><li>✅ Unlimited PDF quotes</li><li>✅ Your logo and business info on every quote</li><li>✅ PRO badge</li></ul>
+    <button id="buyBtn" class="w-full bg-amber-500 font-extrabold rounded-xl py-3">Get Lifetime License</button>
+    <div class="border-t mt-4 pt-4">
+      <label class="lbl">Have a License Key? Activate here<input id="keyInput" class="inp" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <button id="activateBtn" class="w-full text-white font-bold rounded-xl py-2" style="background:#1E293B">Activate</button>
+      <p id="keyMsg" class="text-sm text-red-600 mt-2"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const CONFIG = {
+  FREE_LIMIT: 2,
+  CHECKOUT_URL: '',            // paste your Stripe / Gumroad / Lemon Squeezy link here
+  TEST_KEY: 'HANDYPRO2026'     // testing only: anyone can read this in the page source
+};
+const SERVICES = [
+  ['Drywall Patch & Paint', 150], ['Faucet / Fixture Replacement', 135],
+  ['Ceiling Fan / Light Installation', 160], ['Door Lock / Hardware Repair', 95],
+  ['Furniture / TV Wall Mounting', 120], ['Hourly Labor Rate', 85]
+];
+const DEFAULT_TERMS = `1. This quote is an estimate based on visible conditions. Hidden damage or added work will be discussed and approved before proceeding.
+2. Any deposit is due on acceptance; the balance is due upon completion.
+3. Workmanship is warranted for 30 days from completion. Manufacturer warranties apply to parts and materials.
+4. The warranty does not cover misuse, normal wear, or customer-supplied parts.`;
+
+const PERCENT_FIELDS = ['taxRate', 'deposit'];
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+
+/* ---------- storage ---------- */
+function load(key, fallback) {
+  try { const v = localStorage.getItem('hq_' + key); return v === null ? fallback : JSON.parse(v); }
+  catch { return fallback; }
+}
+function save(key, value) {
+  try { localStorage.setItem('hq_' + key, JSON.stringify(value)); return true; }
+  catch { toast('Could not save. Browser storage is full or blocked.'); return false; }
+}
+
+/* ---------- helpers ---------- */
+const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const addDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return isoLocal(d); };
+const usDate = s => s ? s.replace(/^(\d+)-(\d+)-(\d+)$/, '$2/$3/$1') : '';
+const money = cents => (cents / 100).toLocaleString('en-US', { style:'currency', currency:'USD' });
+const num = v => Math.max(0, parseFloat(v) || 0);
+const cents = v => Math.round(num(v) * 100);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+
+/* ---------- state ---------- */
+function newQuoteData(number, previous) {
+  return {
+    number: 'Q-' + number, date: addDays(0), validUntil: addDays(30),
+    client: '', contact: '', items: [], materials: '', discount: '',
+    taxOn: previous?.taxOn ?? false, taxRate: previous?.taxRate ?? '', taxScope: previous?.taxScope ?? 'all',
+    deposit: previous?.deposit ?? '', terms: previous?.terms ?? DEFAULT_TERMS
+  };
+}
+let seq = load('seq', 1001);
+let profile = load('profile', { name:'', phone:'', email:'', license:'', logo:'' });
+let quote = load('draft', null) || newQuoteData(seq);
+let isPro = load('pro', false) === true;
+let used = load('downloads', 0);
+
+/* ---------- math (integer cents) ---------- */
+function totals() {
+  const lines = quote.items.map(i => Math.round(num(i.qty) * cents(i.price)));
+  const materials = cents(quote.materials);
+  const subtotal = lines.reduce((a, b) => a + b, 0) + materials;
+  const discount = Math.min(cents(quote.discount), subtotal);
+  const taxable = quote.taxScope === 'materials' ? materials : subtotal - discount;
+  const tax = quote.taxOn ? Math.round(taxable * num(quote.taxRate) / 100) : 0;
+  const total = subtotal - discount + tax;
+  const depositPct = Math.min(num(quote.deposit), 100);
+  const deposit = Math.round(total * depositPct / 100);
+  return { lines, materials, subtotal, discount, tax, total, depositPct, deposit };
+}
+
+/* ---------- rendering ---------- */
+function paperHTML() {
+  const t = totals(), p = profile, q = quote;
+  const row = (desc, qty, price, amount) =>
+    `<tr class="avoid-break"><td>${esc(desc)}</td><td class="num">${qty}</td><td class="num">${price}</td><td class="num">${amount}</td></tr>`;
+  let rows = q.items.map((i, n) => row(i.desc || 'Service', num(i.qty), money(cents(i.price)), money(t.lines[n]))).join('');
+  if (t.materials) rows += row('Materials', 1, money(t.materials), money(t.materials));
+  if (!rows) rows = '<tr><td colspan="4" class="muted">Add a service to get started.</td></tr>';
+  const line = (label, value, cls = '') => `<div class="row ${cls}"><span>${label}</span><span class="num">${value}</span></div>`;
+
+  return `
+  <div class="row head">
+    <div style="flex:1">
+      ${p.logo ? `<img class="logo" src="${esc(p.logo)}" alt="Logo"><br>` : ''}
+      <div class="biz">${esc(p.name || 'Your Business Name')}</div>
+      <div class="muted">${[p.phone, p.email].filter(Boolean).map(esc).join(' &bull; ')}</div>
+      ${p.license ? `<div class="muted">License / Insurance #: ${esc(p.license)}</div>` : ''}
+    </div>
+    <div style="text-align:right;max-width:260px">
+      <div class="title">ESTIMATE</div>
+      <div><b>${esc(q.number)}</b></div>
+      <div>Date: ${usDate(q.date)}</div>
+      <div>Valid until: ${usDate(q.validUntil)}</div>
+    </div>
+  </div>
+  <div style="margin-top:14px">
+    <div class="cap">Prepared for</div>
+    <b>${esc(q.client || 'Client Name')}</b>
+    <div style="white-space:pre-wrap">${esc(q.contact)}</div>
+  </div>
+  <table>
+    <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Unit Price</th><th class="num">Amount</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div class="totals avoid-break">
+    ${line('Subtotal', money(t.subtotal))}
+    ${t.discount ? line('Discount', '-' + money(t.discount)) : ''}
+    ${quote.taxOn ? line(`Tax (${num(q.taxRate)}%${q.taxScope === 'materials' ? ' on materials' : ''})`, money(t.tax)) : ''}
+    ${line('TOTAL', money(t.total), 'grand')}
+    ${t.deposit ? line(`Deposit due (${t.depositPct}%)`, money(t.deposit), 'deposit') + line('Balance on completion', money(t.total - t.deposit)) : ''}
+  </div>
+  ${q.terms.trim() ? `<div class="terms"><div class="cap avoid-break">Terms &amp; Warranty</div>${q.terms.split('\n').map(l => `<p class="avoid-break">${esc(l) || '&nbsp;'}</p>`).join('')}</div>` : ''}
+  <div class="avoid-break" style="padding-top:8px">
+    <div class="sign"><div>Client signature (acceptance)</div><div class="date">Date</div></div>
+    <div class="sign"><div>Contractor signature</div><div class="date">Date</div></div>
+  </div>`;
+}
+
+function fitPaper() {
+  const wrap = $('#paperWrap'), paper = $('#paper');
+  if (!wrap.clientWidth) return;               // hidden tab
+  const scale = Math.min(1, wrap.clientWidth / 739);
+  paper.style.transform = `scale(${scale})`;
+  paper.style.marginLeft = Math.max(0, (wrap.clientWidth - 739) / 2) + 'px';
+  wrap.style.height = paper.offsetHeight * scale + 'px';
+}
+
+function refresh() {
+  const t = totals();
+  $('#paper').innerHTML = paperHTML();
+  $('#barTotal').textContent = money(t.total);
+  $('#depositHint').textContent = t.deposit ? `Collect ${money(t.deposit)} up front, ${money(t.total - t.deposit)} on completion.` : '';
+  $('#taxFields').classList.toggle('hidden', !quote.taxOn);
+  $('#proBadge').classList.toggle('hidden', !isPro);
+  $('#upgradeBtn').classList.toggle('hidden', isPro);
+  const left = Math.max(0, CONFIG.FREE_LIMIT - used);
+  $('#freeLeft').textContent = isPro ? 'Unlimited downloads' : `${left} free download${left === 1 ? '' : 's'} left`;
+  fitPaper();
+}
+
+function renderItems() {
+  $('#items').innerHTML = quote.items.map((i, n) => `
+    <div class="border border-slate-200 rounded-lg p-2 bg-slate-50" data-row="${n}">
+      <label class="lbl">Description<input class="inp" data-field="desc" value="${esc(i.desc)}"></label>
+      <div class="flex gap-2 items-end">
+        <label class="lbl flex-1">Qty / Hrs<input class="inp" data-field="qty" type="number" min="0" step="0.25" inputmode="decimal" value="${esc(i.qty)}"></label>
+        <label class="lbl flex-1">Unit Price ($)<input class="inp" data-field="price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(i.price)}"></label>
+        <button data-remove="${n}" class="mb-2 px-3 py-3 text-red-600 font-bold" aria-label="Remove item">✕</button>
+      </div>
+    </div>`).join('') || '<p class="text-sm text-slate-500">No items yet. Tap a service above.</p>';
+}
+
+function fillForm() {
+  $$('[data-profile]').forEach(el => el.value = profile[el.dataset.profile] || '');
+  $$('[data-quote]').forEach(el => {
+    const v = quote[el.dataset.quote];
+    if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
+  });
+  $('#logoRow').classList.toggle('hidden', !profile.logo);
+  if (profile.logo) $('#logoThumb').src = profile.logo;
+  renderItems();
+  refresh();
+}
+const commit = () => { save('draft', quote); refresh(); };
+
+/* ---------- events ---------- */
+$('#quickAdd').innerHTML = SERVICES.map(([name, price], n) =>
+  `<button data-add="${n}" class="text-left text-sm font-semibold border-2 border-slate-200 rounded-lg p-2 active:bg-amber-100">${esc(name)}<span class="block text-amber-700 font-extrabold">+ $${price}</span></button>`
+).join('') + '<button data-add="custom" class="col-span-2 text-sm font-bold rounded-lg py-3 text-white" style="background:#1E293B">+ Custom Item</button>';
+
+$('#quickAdd').addEventListener('click', e => {
+  const b = e.target.closest('[data-add]'); if (!b) return;
+  const s = SERVICES[b.dataset.add];
+  quote.items.push(s ? { desc:s[0], qty:1, price:s[1] } : { desc:'', qty:1, price:'' });
+  renderItems(); commit();
+  toast(s ? `Added: ${s[0]}` : 'Custom item added');
+});
+$('#items').addEventListener('input', e => {
+  const row = e.target.closest('[data-row]'); if (!row) return;
+  quote.items[row.dataset.row][e.target.dataset.field] = e.target.value;
+  commit();
+});
+$('#items').addEventListener('click', e => {
+  const b = e.target.closest('[data-remove]'); if (!b) return;
+  quote.items.splice(b.dataset.remove, 1);
+  renderItems(); commit();
+});
+$$('[data-profile]').forEach(el => el.addEventListener('input', () => {
+  profile[el.dataset.profile] = el.value; save('profile', profile); refresh();
+}));
+$$('[data-quote]').forEach(el => el.addEventListener('input', () => {
+  if (PERCENT_FIELDS.includes(el.dataset.quote) && el.value !== '') {
+    const n = Number(el.value), clamped = Math.min(100, Math.max(0, n));
+    if (n !== clamped) el.value = clamped;
+  }
+  quote[el.dataset.quote] = el.type === 'checkbox' ? el.checked : el.value; commit();
+}));
+
+$('#logoInput').addEventListener('change', e => {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {                         // shrink so it fits in localStorage
+      const k = Math.min(1, 400 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k));
+      c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      profile.logo = c.toDataURL('image/png');
+      save('profile', profile); fillForm();
+    };
+    img.onerror = () => toast('That image could not be read. Try a PNG or JPG.');
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+});
+$('#removeLogo').addEventListener('click', () => {
+  profile.logo = ''; $('#logoInput').value = ''; save('profile', profile); fillForm();
+});
+$('#newQuote').addEventListener('click', () => {
+  if (quote.items.length && !confirm('Start a new quote? The current one will be cleared.')) return;
+  const match = /(\d+)$/.exec(quote.number);
+  seq = Math.max(seq, match ? Number(match[1]) : seq) + 1;
+  save('seq', seq);
+  quote = newQuoteData(seq, quote);
+  save('draft', quote); fillForm();
+  toast('Started ' + quote.number);
+});
+
+function setTab(tab) {
+  document.body.dataset.tab = tab;
+  $$('[data-tab-btn]').forEach(b => b.style.borderColor = b.dataset.tabBtn === tab ? '#F59E0B' : 'transparent');
+  fitPaper(); scrollTo(0, 0);
+}
+$$('[data-tab-btn]').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tabBtn)));
+addEventListener('resize', fitPaper);
+
+/* ---------- PDF ---------- */
+let busy = false;
+$('#downloadBtn').addEventListener('click', async () => {
+  if (busy) return;
+  used = load('downloads', used); isPro = load('pro', isPro) === true;
+  if (!isPro && used >= CONFIG.FREE_LIMIT) return openModal(`You've used your ${CONFIG.FREE_LIMIT} free quotes. Unlock unlimited downloads.`);
+  if (!quote.items.length && !cents(quote.materials)) return toast('Add at least one item first.');
+  if (typeof html2pdf === 'undefined') return toast('PDF tool did not load. Check your connection and reload.');
+
+  busy = true;
+  const btn = $('#downloadBtn'); btn.disabled = true; btn.textContent = 'Creating PDF…';
+  try {
+    const sheet = document.createElement('div');   // unscaled copy for a sharp PDF
+    sheet.className = 'paper'; sheet.innerHTML = paperHTML();
+    const safe = `${quote.number}-${quote.client || 'Client'}`.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+    await html2pdf().set({
+      margin: 0.4,
+      filename: `Quote-${safe}.pdf`,
+      image: { type:'jpeg', quality:0.96 },
+      html2canvas: { scale:2, useCORS:true, scrollX:0, scrollY:0 },
+      jsPDF: { unit:'in', format:'letter', orientation:'portrait' },
+      pagebreak: { mode:['css','legacy'], avoid:['.avoid-break'] }
+    }).from(sheet).save();
+    if (!isPro) { used++; save('downloads', used); }
+  } catch (err) {
+    console.error(err); toast('PDF failed. Please try again.');
+  } finally {
+    busy = false; btn.disabled = false; btn.textContent = 'Download PDF Quote'; refresh();
+  }
+});
+
+/* ---------- license ---------- */
+function openModal(text) {
+  $('#modalText').textContent = text; $('#keyMsg').textContent = '';
+  $('#modal').classList.remove('hidden');
+}
+const closeModal = () => $('#modal').classList.add('hidden');
+$('#upgradeBtn').addEventListener('click', () => openModal('Pay once. Quote as many jobs as you want.'));
+$('#closeModal').addEventListener('click', closeModal);
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+$('#buyBtn').addEventListener('click', () => {
+  if (CONFIG.CHECKOUT_URL) window.open(CONFIG.CHECKOUT_URL, '_blank', 'noopener');
+  else $('#keyMsg').textContent = 'Checkout is not set up yet.';
+});
+$('#activateBtn').addEventListener('click', () => {
+  if ($('#keyInput').value.trim().toUpperCase() !== CONFIG.TEST_KEY) {
+    $('#keyMsg').textContent = 'That key is not valid. Check for typos.'; return;
+  }
+  isPro = true; save('pro', true); closeModal(); refresh(); toast('Pro unlocked. Thank you!');
+});
+$('#keyInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('#activateBtn').click(); });
+
+if (profile.name) $('#profileBox').open = false;
+PERCENT_FIELDS.forEach(k => { if (quote[k] !== '') quote[k] = Math.min(100, num(quote[k])); });
+save('draft', quote);
+fillForm();
+setTab('edit');
+</script>
+</body>
+</html>
